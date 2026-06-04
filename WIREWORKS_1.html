@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>WIREWORKS</title>
+<meta property="og:title" content="WIREWORKS">
+<meta property="og:description" content="花火を描く体験。スコアなし。敵なし。ただ夜空に線を描く。">
+<meta property="og:image" content="wireworks_ogp.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="WIREWORKS">
+<meta name="twitter:description" content="Every sky becomes a different drawing.">
+<meta name="twitter:image" content="wireworks_ogp.png">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background:#000; overflow:hidden;
+  width:100vw; height:100vh;
+  font-family:'Courier New',monospace;
+  touch-action:none; user-select:none;
+}
+canvas { display:block; position:fixed; top:0; left:0; width:100%; height:100%; }
+
+/* ── SCANLINES & VIGNETTE ── */
+#scanlines {
+  position:fixed; inset:0; pointer-events:none; z-index:5;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.04) 2px,rgba(0,0,0,0.04) 4px);
+}
+#vignette {
+  position:fixed; inset:0; pointer-events:none; z-index:5;
+  background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,0.5) 100%);
+}
+
+/* ── START SCREEN ── */
+#start-screen {
+  position: fixed; inset: 0; z-index: 100;
+  background: #0a0a0a;
+  display: flex; flex-direction: column;
+  transition: opacity 0.9s ease;
+}
+#start-screen.hidden { opacity: 0; pointer-events: none; }
+
+#start-canvas { position:absolute; inset:0; z-index:0; pointer-events:none; }
+
+/* ── 3-zone layout ── */
+.start-header {
+  position: relative; z-index: 10;
+  flex-shrink: 0;
+  padding: 36px 28px 20px;
+  display: flex; flex-direction: column; align-items: center;
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+
+.start-header-top {
+  width: 100%; display: flex;
+  justify-content: flex-end;
+  margin-bottom: 18px;
+}
+
+.start-title {
+  font-size: clamp(34px, 10vw, 58px);
+  letter-spacing: 0.32em;
+  color: #fff;
+  font-weight: 900;
+  text-align: center;
+  line-height: 1;
+  margin-bottom: 8px;
+  text-shadow: 0 0 40px rgba(255,255,255,0.25);
+}
+
+.start-tagline {
+  font-size: clamp(11px, 2.8vw, 13px);
+  letter-spacing: 0.16em;
+  color: rgba(255,255,255,0.38);
+  text-align: center;
+}
+
+/* scrollable middle */
+.start-body {
+  position: relative; z-index: 10;
+  flex: 1; overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 22px 28px 16px;
+  display: flex; flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* inner wrapper to constrain width */
+.start-body > * {
+  width: 100%;
+  max-width: 480px;
+  box-sizing: border-box;
+}
+
+/* How-to cards */
+.howto-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.howto-card {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.1);
+  padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.howto-gesture {
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: rgba(255,255,255,0.32);
+  text-transform: uppercase;
+}
+.howto-action {
+  font-size: clamp(15px, 4vw, 18px);
+  letter-spacing: 0.02em;
+  color: #fff;
+  font-weight: 700;
+}
+
+/* concept */
+.concept-block {
+  width: 100%;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.08);
+  padding: 18px 20px;
+}
+.concept-text {
+  font-size: clamp(13px, 3.4vw, 15px);
+  letter-spacing: 0.04em;
+  color: rgba(255,255,255,0.55);
+  line-height: 1.9;
+  text-align: center;
+}
+.concept-text strong {
+  color: #fff;
+  font-weight: 700;
+}
+
+/* fixed footer */
+.start-footer {
+  position: relative; z-index: 10;
+  flex-shrink: 0;
+  padding: 16px 28px 32px;
+  display: flex; flex-direction: column; align-items: center;
+  gap: 10px;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  background: #0a0a0a;
+}
+
+.start-btn {
+  width: 100%;
+  max-width: 320px;
+  border: 2px solid rgba(255,255,255,0.7);
+  padding: 16px 0;
+  font-size: clamp(13px, 3.5vw, 15px);
+  letter-spacing: 0.45em;
+  color: #fff;
+  background: transparent;
+  cursor: pointer;
+  font-family: 'Courier New', monospace;
+  font-weight: 700;
+  transition: background 0.18s, color 0.18s, border-color 0.18s;
+  animation: btnBlink 2.5s ease-in-out infinite;
+}
+.start-btn:hover, .start-btn:active {
+  background: #fff;
+  color: #000;
+  animation: none;
+}
+@keyframes btnBlink {
+  0%,100%{ border-color:rgba(255,255,255,0.25); color:rgba(255,255,255,0.3); }
+  50%{ border-color:rgba(255,255,255,0.8); color:#fff; }
+}
+
+.start-note {
+  font-size: clamp(10px, 2.6vw, 12px);
+  letter-spacing: 0.1em;
+  color: rgba(255,255,255,0.25);
+  text-align: center;
+}
+
+/* ── LANG TOGGLE ── */
+#lang-toggle {
+  display: flex;
+  gap: 2px;
+}
+.lang-btn {
+  font-family: 'Courier New', monospace;
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: rgba(255,255,255,0.28);
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.15);
+  padding: 6px 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.lang-btn.active {
+  color: #fff;
+  border-color: rgba(255,255,255,0.7);
+  background: rgba(255,255,255,0.08);
+}
+.lang-btn:hover { color: rgba(255,255,255,0.7); border-color: rgba(255,255,255,0.4); }
+
+/* ── GAME UI ── */
+#ui { position:fixed; inset:0; pointer-events:none; z-index:10; }
+
+#photo-btn {
+  position:fixed; top:16px; right:16px;
+  font-size:11px; letter-spacing:0.2em;
+  color:rgba(255,255,255,0.55);
+  border:1px solid rgba(255,255,255,0.35);
+  padding:6px 12px; background:transparent; cursor:pointer;
+  pointer-events:all; z-index:10; transition:all 0.3s;
+  font-family:'Courier New',monospace;
+}
+#photo-btn:hover{color:rgba(255,255,255,0.9);border-color:rgba(255,255,255,0.7);}
+
+#counter {
+  position:fixed; bottom:20px; left:50%; transform:translateX(-50%);
+  font-size:12px; letter-spacing:0.3em; color:rgba(255,255,255,0.4);
+  pointer-events:none; z-index:10; transition:color 0.5s;
+  white-space: nowrap;
+}
+
+#rare-label {
+  position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+  font-size:13px; letter-spacing:0.4em;
+  color:rgba(255,255,255,0); pointer-events:none; z-index:15;
+  transition:color 0.4s, opacity 0.8s;
+}
+
+/* ── PHOTO MODE ── */
+#photo-ui {
+  display:none; position:fixed; inset:0;
+  align-items:center; justify-content:center; flex-direction:column;
+  gap:12px; z-index:30; pointer-events:all;
+}
+#photo-ui.active{display:flex;}
+#photo-ui button {
+  font-family:'Courier New',monospace; font-size:12px; letter-spacing:0.2em;
+  color:rgba(255,255,255,0.7); border:1px solid rgba(255,255,255,0.45);
+  padding:10px 28px; background:rgba(0,0,0,0.85); cursor:pointer;
+  transition:all 0.2s;
+}
+#photo-ui button:hover{color:rgba(255,255,255,0.95);border-color:rgba(255,255,255,0.8);}
+</style>
+</head>
+<body>
+
+<!-- ── START SCREEN ── -->
+<div id="start-screen">
+  <canvas id="start-canvas"></canvas>
+
+  <!-- ZONE 1: fixed header -->
+  <div class="start-header">
+    <div class="start-header-top">
+      <div id="lang-toggle">
+        <button class="lang-btn active" data-lang="ja">JA</button>
+        <button class="lang-btn" data-lang="en">EN</button>
+      </div>
+    </div>
+    <div class="start-title">WIREWORKS</div>
+    <div class="start-tagline">Every sky becomes a different drawing.</div>
+  </div>
+
+  <!-- ZONE 2: scrollable body -->
+  <div class="start-body">
+
+    <!-- 操作方法 -->
+    <div class="howto-grid">
+      <div class="howto-card">
+        <div class="howto-gesture">tap</div>
+        <div class="howto-action">
+          <span class="t ja">通常花火</span>
+          <span class="t en" hidden>firework</span>
+        </div>
+      </div>
+      <div class="howto-card">
+        <div class="howto-gesture">long press</div>
+        <div class="howto-action">
+          <span class="t ja">大玉花火</span>
+          <span class="t en" hidden>big burst</span>
+        </div>
+      </div>
+      <div class="howto-card">
+        <div class="howto-gesture">swipe</div>
+        <div class="howto-action">
+          <span class="t ja">連続打ち上げ</span>
+          <span class="t en" hidden>rapid fire</span>
+        </div>
+      </div>
+      <div class="howto-card">
+        <div class="howto-gesture">two fingers</div>
+        <div class="howto-action">
+          <span class="t ja">レア花火</span>
+          <span class="t en" hidden>rare shape</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- コンセプト -->
+    <div class="concept-block">
+      <div class="concept-text t ja">
+        スコアなし・敵なし・クリアなし<br>
+        <strong>ただ夜空に線を描く体験</strong><br><br>
+        花火は消えた後も薄く残り続ける<br>
+        打ち上げるほど空は<strong>巨大な抽象画</strong>になっていく<br><br>
+        低確率で現れる<strong>レア花火</strong>を探してみて<br>
+        鯨 · 富士山 · 宇宙飛行士 · 灯台 · 他
+      </div>
+      <div class="concept-text t en" hidden>
+        No score · No enemies · No end<br>
+        <strong>just drawing lines in the night sky</strong><br><br>
+        Fireworks linger as faint traces after they fade<br>
+        The more you launch, the sky becomes a<br><strong>vast abstract painting</strong><br><br>
+        Rare shapes appear by chance<br>
+        whale · Mt. Fuji · astronaut · lighthouse · more
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ZONE 3: fixed footer -->
+  <div class="start-footer">
+    <button class="start-btn" id="start-btn">START</button>
+    <div class="start-note">
+      <span class="t ja">PHOTOボタンで作品を保存できます</span>
+      <span class="t en" hidden>Tap PHOTO to save your sky</span>
+    </div>
+  </div>
+
+</div>
+
+<!-- ── GAME ── -->
+<canvas id="bg"></canvas>
+<canvas id="main"></canvas>
+<div id="scanlines"></div>
+<div id="vignette"></div>
+
+<div id="ui">
+  <button id="photo-btn">PHOTO</button>
+  <div id="counter">0 shots</div>
+  <div id="rare-label"></div>
+</div>
+
+<div id="photo-ui">
+  <button id="save-btn">SAVE IMAGE</button>
+  <button id="close-btn">CLOSE</button>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+//  START SCREEN ambient animation
+// ─────────────────────────────────────────────────────────────────────────────
+const startCanvas = document.getElementById('start-canvas');
+const sCtx = startCanvas.getContext('2d');
+const TAU = Math.PI * 2;
+const rnd = (a,b) => a + Math.random()*(b-a);
+const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+
+function resizeStartCanvas() {
+  startCanvas.width = window.innerWidth;
+  startCanvas.height = window.innerHeight;
+}
+resizeStartCanvas();
+
+// ambient ghost fireworks for start screen
+const ambientFws = [];
+function spawnAmbient() {
+  const x = rnd(60, startCanvas.width - 60);
+  const y = rnd(startCanvas.height * 0.05, startCanvas.height * 0.85);
+  ambientFws.push({
+    x, y,
+    pattern: pick(['circle','star5','spiral','rose','radial','ripple','hexagon','lissajous']),
+    size: rnd(50, 120),
+    rot: rnd(0, TAU),
+    age: 0,
+    life: rnd(200, 400),
+    pts: null
+  });
+}
+
+function buildAmbientPts(fw) {
+  const {pattern, x, y, size, rot} = fw;
+  const pts = [];
+  switch(pattern) {
+    case 'circle': {
+      const n=60;
+      for(let i=0;i<=n;i++){const a=i/n*TAU+rot;pts.push({x:x+size*Math.cos(a),y:y+size*Math.sin(a)});}
+      break;
+    }
+    case 'star5': {
+      const inner=size*0.4;
+      for(let i=0;i<=10;i++){const a=i/10*TAU+rot;const r=i%2===0?size:inner;pts.push({x:x+r*Math.cos(a),y:y+r*Math.sin(a)});}
+      break;
+    }
+    case 'spiral': {
+      for(let i=0;i<120;i++){const t=i/120;const a=t*TAU*3+rot;const r=t*size;pts.push({x:x+r*Math.cos(a),y:y+r*Math.sin(a)});}
+      break;
+    }
+    case 'rose': {
+      const k=pick([3,4,5]);
+      for(let i=0;i<=160;i++){const t=i/160*TAU;const r=size*Math.abs(Math.cos(k*t));pts.push({x:x+r*Math.cos(t+rot),y:y+r*Math.sin(t+rot)});}
+      break;
+    }
+    case 'radial': {
+      const s=16;
+      for(let k=0;k<s;k++){const a=k/s*TAU+rot;for(let i=0;i<14;i++){const r=i/14*size;pts.push({x:x+r*Math.cos(a),y:y+r*Math.sin(a)});}}
+      break;
+    }
+    case 'ripple': {
+      for(let ring=1;ring<=5;ring++){const n=40;for(let i=0;i<=n;i++){const a=i/n*TAU+rot;const r=ring/5*size;pts.push({x:x+r*Math.cos(a),y:y+r*Math.sin(a)});}}
+      break;
+    }
+    case 'hexagon': {
+      const n=6, d=30;
+      for(let i=0;i<n;i++){const a1=i/n*TAU+rot,a2=(i+1)/n*TAU+rot;for(let j=0;j<d;j++){const t=j/d;const a=a1+(a2-a1)*t;pts.push({x:x+size*Math.cos(a),y:y+size*Math.sin(a)});}}
+      break;
+    }
+    case 'lissajous': {
+      const a=pick([2,3,4]),b=pick([2,3,4]),del=rnd(0,Math.PI);
+      for(let i=0;i<=150;i++){const t=i/150*TAU;pts.push({x:x+size*Math.sin(a*t+del),y:y+size*Math.sin(b*t)});}
+      break;
+    }
+  }
+  return pts;
+}
+
+function drawAmbientFw(fw, now) {
+  if (!fw.pts) fw.pts = buildAmbientPts(fw);
+  const progress = fw.age / fw.life;
+  const eased = Math.sin(progress * Math.PI);
+  const alpha = eased * 0.12;
+  if (alpha < 0.002) return;
+  sCtx.save();
+  sCtx.strokeStyle = `rgba(255,255,255,${alpha})`;
+  sCtx.lineWidth = 0.7;
+  sCtx.beginPath();
+  const pts = fw.pts;
+  if (pts.length > 0) {
+    sCtx.moveTo(pts[0].x, pts[0].y);
+    for (let i=1;i<pts.length;i++) {
+      const dx = pts[i].x - pts[i-1].x;
+      const dy = pts[i].y - pts[i-1].y;
+      if (Math.sqrt(dx*dx+dy*dy) > 60) sCtx.moveTo(pts[i].x, pts[i].y);
+      else sCtx.lineTo(pts[i].x, pts[i].y);
+    }
+  }
+  sCtx.stroke();
+  sCtx.restore();
+  fw.age++;
+}
+
+// ambient stars
+const sStars = Array.from({length:100},()=>({
+  x:Math.random()*window.innerWidth,
+  y:Math.random()*window.innerHeight,
+  r:Math.random()*0.7+0.1,
+  phase:Math.random()*TAU,
+  speed:rnd(0.3,1.2)
+}));
+
+let startRunning = true;
+function startLoop(now) {
+  if (!startRunning) return;
+  requestAnimationFrame(startLoop);
+  // 黒背景で塗り直す
+  sCtx.fillStyle = '#0a0a0a';
+  sCtx.fillRect(0, 0, startCanvas.width, startCanvas.height);
+
+  // stars（白い点）
+  const t = now * 0.001;
+  sCtx.fillStyle = '#fff';
+  for (const s of sStars) {
+    const a = 0.04 + 0.08 * Math.sin(t * s.speed + s.phase);
+    sCtx.globalAlpha = a;
+    sCtx.fillRect(s.x, s.y, s.r, s.r);
+  }
+  sCtx.globalAlpha = 1;
+
+  // spawn ambient fireworks
+  if (ambientFws.length < 8 && Math.random() < 0.015) spawnAmbient();
+  for (let i = ambientFws.length-1; i >= 0; i--) {
+    drawAmbientFw(ambientFws[i], now);
+    if (ambientFws[i].age > ambientFws[i].life) ambientFws.splice(i,1);
+  }
+}
+requestAnimationFrame(startLoop);
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  LANGUAGE TOGGLE
+// ─────────────────────────────────────────────────────────────────────────────
+let currentLang = 'ja';
+
+document.querySelectorAll('.lang-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentLang = btn.dataset.lang;
+    document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.t.ja').forEach(el => el.hidden = currentLang !== 'ja');
+    document.querySelectorAll('.t.en').forEach(el => el.hidden = currentLang !== 'en');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  START → GAME transition
+// ─────────────────────────────────────────────────────────────────────────────
+const startScreen = document.getElementById('start-screen');
+let gameStarted = false;
+
+function startGame() {
+  if (gameStarted) return;
+  gameStarted = true;
+  startScreen.classList.add('hidden');
+  setTimeout(() => {
+    startRunning = false;
+    startScreen.style.display = 'none';
+  }, 1000);
+}
+
+document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('start-btn').addEventListener('touchend', e => {
+  e.preventDefault();
+  e.stopPropagation();
+  startGame();
+}, {passive:false});
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  GAME ENGINE
+// ─────────────────────────────────────────────────────────────────────────────
+const bgCanvas = document.getElementById('bg');
+const bgCtx = bgCanvas.getContext('2d');
+const canvas = document.getElementById('main');
+const ctx = canvas.getContext('2d');
+
+function resize() {
+  bgCanvas.width = canvas.width = window.innerWidth;
+  bgCanvas.height = canvas.height = window.innerHeight;
+  // ghostCanvasは内容を保持しつつリサイズ（一時退避）
+  const tmp = document.createElement('canvas');
+  tmp.width = ghostCanvas.width; tmp.height = ghostCanvas.height;
+  tmp.getContext('2d').drawImage(ghostCanvas, 0, 0);
+  ghostCanvas.width = window.innerWidth;
+  ghostCanvas.height = window.innerHeight;
+  ghostCtx.drawImage(tmp, 0, 0);
+}
+resize();
+window.addEventListener('resize', () => { resize(); resizeStartCanvas(); });
+
+let shotCount = 0;
+let photoMode = false;
+const fireworks = [];
+
+// persistent ghost layer
+const ghostCanvas = document.createElement('canvas');
+const ghostCtx = ghostCanvas.getContext('2d');
+ghostCanvas.width = window.innerWidth;
+ghostCanvas.height = window.innerHeight;
+
+// bg stars
+const bgStars = Array.from({length:120},()=>({
+  x:Math.random()*window.innerWidth,
+  y:Math.random()*window.innerHeight,
+  r:Math.random()*0.8+0.1,
+  phase:Math.random()*TAU,
+  speed:rnd(0.3,1.2)
+}));
+
+let shootingStars = [];
+
+function spawnShootingStar() {
+  if (Math.random()<0.003) {
+    const side = Math.random()<0.5;
+    shootingStars.push({
+      x:side?rnd(0,window.innerWidth*0.3):rnd(window.innerWidth*0.7,window.innerWidth),
+      y:rnd(0,window.innerHeight*0.4),
+      vx:side?rnd(3,6):rnd(-6,-3),
+      vy:rnd(1,3),
+      life:1,decay:rnd(0.015,0.03),len:rnd(40,90)
+    });
+  }
+}
+
+function rndSeed(seed,a,b){const x=Math.sin(seed+1)*10000;return a+(x-Math.floor(x))*(b-a);}
+
+function drawBg(t) {
+  bgCtx.clearRect(0,0,bgCanvas.width,bgCanvas.height);
+  const mx=bgCanvas.width*0.82, my=bgCanvas.height*0.1, mr=22;
+  bgCtx.save();
+  bgCtx.strokeStyle='rgba(255,255,255,0.12)'; bgCtx.lineWidth=0.5;
+  bgCtx.beginPath(); bgCtx.arc(mx,my,mr,0,TAU); bgCtx.stroke();
+  bgCtx.strokeStyle='rgba(255,255,255,0.06)';
+  for(let i=0;i<4;i++){bgCtx.beginPath();bgCtx.arc(mx+rndSeed(i*3,-10,10),my+rndSeed(i*3+1,-10,10),rndSeed(i*3+2,3,7),0,TAU);bgCtx.stroke();}
+  bgCtx.restore();
+  const now=t*0.001;
+  for(const s of bgStars){const alpha=0.05+0.08*Math.sin(now*s.speed+s.phase);bgCtx.fillStyle=`rgba(255,255,255,${alpha})`;bgCtx.fillRect(s.x,s.y,s.r,s.r);}
+  spawnShootingStar();
+  for(let i=shootingStars.length-1;i>=0;i--){
+    const ss=shootingStars[i];
+    bgCtx.save();bgCtx.globalAlpha=ss.life*0.4;bgCtx.strokeStyle='#fff';bgCtx.lineWidth=0.5;
+    bgCtx.beginPath();bgCtx.moveTo(ss.x,ss.y);bgCtx.lineTo(ss.x-ss.vx*ss.len/6,ss.y-ss.vy*ss.len/6);bgCtx.stroke();bgCtx.restore();
+    ss.x+=ss.vx;ss.y+=ss.vy;ss.life-=ss.decay;
+    if(ss.life<=0)shootingStars.splice(i,1);
+  }
+}
+
+// ── Pattern generators ──────────────────────────────────────────────────────
+const PATTERNS=['circle','doubleCircle','tripleCircle','star5','star6','star8','hexagon','octagon','spiral','doubleSpiral','ripple','rippleGrid','radial','radialBurst','fractalTree','fractalCross','lissajous','rose','spiderweb','grid','helix','diamond','cross','asterisk'];
+const RARE_SHAPES=['whale','moon_rare','bird','canoe','fuji','astronaut','monolith','lighthouse'];
+
+function generateFirework(x,y,size=1,big=false){
+  const isRare=Math.random()<0.04;
+  const pattern=isRare?pick(RARE_SHAPES):pick(PATTERNS);
+  const baseSize=(big?rnd(120,200):rnd(60,130))*size;
+  const rotOffset=rnd(0,TAU);
+  const lifespan=rnd(90,160);
+  const wobble=rnd(0,0.08);
+  const points=buildPattern(pattern,x,y,baseSize,rotOffset);
+  return{x,y,pattern,points,isRare,lifespan,age:0,baseSize,rotOffset,wobble,phase:Math.random()*TAU,done:false};
+}
+
+function buildPattern(pattern,cx,cy,size,rot){
+  const pts=[];
+  switch(pattern){
+    case 'circle':{const n=rndInt(40,80);for(let i=0;i<n;i++){const a=i/n*TAU+rot;pts.push({a,r:size,va:0});}break;}
+    case 'doubleCircle':{for(const r of[size,size*0.55]){const n=rndInt(30,60);for(let i=0;i<n;i++){const a=i/n*TAU+rot;pts.push({a,r,va:0});}}break;}
+    case 'tripleCircle':{for(const r of[size,size*0.65,size*0.3]){const n=rndInt(30,50);for(let i=0;i<n;i++){const a=i/n*TAU+rot;pts.push({a,r,va:0});}}break;}
+    case 'star5':return starPts(size,5,rot);
+    case 'star6':return starPts(size,6,rot);
+    case 'star8':return starPts(size,8,rot);
+    case 'hexagon':return polyPts(6,size,rot);
+    case 'octagon':return polyPts(8,size,rot);
+    case 'spiral':{const n=rndInt(80,160);for(let i=0;i<n;i++){const t=i/n;const a=t*TAU*rnd(2,4)+rot;pts.push({a,r:t*size,va:0});}break;}
+    case 'doubleSpiral':{const n=rndInt(60,120);for(let k=0;k<2;k++){for(let i=0;i<n;i++){const t=i/n;const a=t*TAU*3+rot+k*Math.PI;pts.push({a,r:t*size,va:0});}}break;}
+    case 'ripple':{for(let ring=1;ring<=rndInt(3,6);ring++){const n=rndInt(30,60);for(let i=0;i<n;i++){const a=i/n*TAU+rot;pts.push({a,r:ring/6*size,va:0});}}break;}
+    case 'rippleGrid':{const n=rndInt(3,5);for(let ring=1;ring<=n;ring++){const count=rndInt(24,48);for(let i=0;i<count;i++){const a=i/count*TAU+rot+ring*0.1;pts.push({a,r:ring/n*size,va:0});}}break;}
+    case 'radial':{const spokes=rndInt(8,24);for(let s=0;s<spokes;s++){const a=s/spokes*TAU+rot;const n=rndInt(8,20);for(let i=0;i<n;i++){pts.push({a,r:i/n*size,va:0});}}break;}
+    case 'radialBurst':{const spokes=rndInt(12,32);for(let s=0;s<spokes;s++){const a=s/spokes*TAU+rot;pts.push({a,r:size*rnd(0.5,1.0),va:0});pts.push({a:a+0.05,r:size*rnd(0.3,0.8),va:0});}break;}
+    case 'fractalTree':return fractalTreePts(size,rot);
+    case 'fractalCross':return fractalCrossPts(size,rot);
+    case 'lissajous':{const a=rndInt(2,5),b=rndInt(2,5),delta=rnd(0,Math.PI);const n=rndInt(100,200);for(let i=0;i<n;i++){const t=i/n*TAU;const lx=Math.sin(a*t+delta)*size;const ly=Math.sin(b*t)*size;pts.push({a:Math.atan2(ly,lx)+rot,r:Math.sqrt(lx*lx+ly*ly),va:0});}break;}
+    case 'rose':{const k=rndInt(3,7);const n=rndInt(100,180);for(let i=0;i<n;i++){const t=i/n*TAU;const r=size*Math.cos(k*t);pts.push({a:t+rot,r:Math.abs(r),va:0});}break;}
+    case 'spiderweb':{const rings=rndInt(3,7),spokes=rndInt(8,16);for(let ring=1;ring<=rings;ring++){for(let s=0;s<spokes;s++){const a=s/spokes*TAU+rot;pts.push({a,r:ring/rings*size,va:0});}}for(let s=0;s<spokes;s++){const a=s/spokes*TAU+rot;for(let i=0;i<rings;i++){pts.push({a,r:i/rings*size,va:0});}}break;}
+    case 'grid':{const n=rndInt(5,10);for(let i=-n;i<=n;i++){for(let j=-n;j<=n;j++){const gx=i/n*size,gy=j/n*size;if(Math.sqrt(gx*gx+gy*gy)>size*1.1)continue;pts.push({a:Math.atan2(gy,gx)+rot,r:Math.sqrt(gx*gx+gy*gy),va:0});}}break;}
+    case 'helix':{const n=rndInt(80,140);for(let i=0;i<n;i++){const t=i/n;const a=t*TAU*rnd(3,6)+rot;const r=Math.sin(t*Math.PI)*size;pts.push({a,r:Math.abs(r),va:0});}break;}
+    case 'diamond':{const n=60;for(let i=0;i<n;i++){const a=i/n*TAU;const r=size/(Math.abs(Math.cos(a))+Math.abs(Math.sin(a)));pts.push({a:a+rot,r,va:0});}break;}
+    case 'cross':{for(let k=0;k<4;k++){const a=k/4*TAU+rot;const n=rndInt(12,24);for(let i=0;i<n;i++){pts.push({a,r:i/n*size,va:0});}}break;}
+    case 'asterisk':{const arms=rndInt(6,16);for(let k=0;k<arms;k++){const a=k/arms*TAU+rot;const n=rndInt(10,20);for(let i=0;i<n;i++){pts.push({a,r:i/n*size,va:0});}}break;}
+    case 'whale':return rareShape_whale(size,rot);
+    case 'moon_rare':return rareShape_moon(size,rot);
+    case 'bird':return rareShape_bird(size,rot);
+    case 'canoe':return rareShape_canoe(size,rot);
+    case 'fuji':return rareShape_fuji(size,rot);
+    case 'astronaut':return rareShape_astronaut(size,rot);
+    case 'monolith':return rareShape_monolith(size,rot);
+    case 'lighthouse':return rareShape_lighthouse(size,rot);
+    default:{const n=60;for(let i=0;i<n;i++){const a=i/n*TAU+rot;pts.push({a,r:size,va:0});}}
+  }
+  return pts;
+}
+
+function rndInt(a,b){return Math.floor(rnd(a,b+1));}
+function starPts(size,n,rot){const pts=[],inner=size*0.4;for(let i=0;i<=n*2;i++){const a=i/(n*2)*TAU+rot;pts.push({a,r:i%2===0?size:inner,va:0});}return pts;}
+function polyPts(n,size,rot){const pts=[],d=30;for(let i=0;i<n;i++){const a1=i/n*TAU+rot,a2=(i+1)/n*TAU+rot;for(let j=0;j<d;j++){const t=j/d;pts.push({a:a1+(a2-a1)*t,r:size,va:0});}}return pts;}
+function fractalTreePts(size,rot){const pts=[];function branch(a,r,depth){if(depth===0||r<4)return;for(let i=0;i<10;i++){pts.push({a:a+rot,r:i/10*r,va:0});}branch(a+0.5,r*0.65,depth-1);branch(a-0.5,r*0.65,depth-1);}branch(-Math.PI/2,size,5);return pts;}
+function fractalCrossPts(size,rot){const pts=[];function cross(cx,cy,s,depth){if(depth===0||s<4)return;for(let dir=0;dir<4;dir++){const a=dir/4*TAU+rot;for(let i=0;i<8;i++){const nx=i/8*s*Math.cos(a),ny=i/8*s*Math.sin(a);pts.push({a:Math.atan2(cy+ny,cx+nx),r:Math.sqrt((cx+nx)**2+(cy+ny)**2),va:0});}}for(let dir=0;dir<4;dir++){const a=dir/4*TAU;cross(cx+s*Math.cos(a),cy+s*Math.sin(a),s*0.4,depth-1);}}cross(0,0,size*0.5,3);return pts;}
+
+function rareShape_whale(size,rot){const pts=[];const n=80;for(let i=0;i<n;i++){const t=i/n;const x=(t-0.3)*2.4;const y=Math.sin(t*Math.PI)*0.4*(1-t*0.5);const px=x*size,py=y*size;pts.push({a:Math.atan2(py,px)+rot,r:Math.sqrt(px*px+py*py),va:0});}for(let i=0;i<20;i++){const t=i/20;const x=0.1+t*0.15;const y=-0.3-t*0.2+(t>0.5?(t-0.5)*0.6:0);const px=x*size,py=y*size;pts.push({a:Math.atan2(py,px)+rot,r:Math.sqrt(px*px+py*py),va:0});}return pts;}
+function rareShape_moon(size,rot){const pts=[];const n=80;for(let i=0;i<n;i++){const a=i/n*TAU;pts.push({a:a+rot,r:size,va:0});}for(let i=0;i<60;i++){const a=i/60*TAU;const ox=size*0.3;const x=ox+size*0.85*Math.cos(a),y=size*0.85*Math.sin(a);pts.push({a:Math.atan2(y,x)+rot,r:Math.sqrt(x*x+y*y),va:0});}return pts;}
+function rareShape_bird(size,rot){const pts=[];for(const side of[-1,1]){for(let i=0;i<40;i++){const t=i/40;const x=side*t*size*1.2,y=-Math.sin(t*Math.PI)*size*0.4;pts.push({a:Math.atan2(y,x)+rot,r:Math.sqrt(x*x+y*y),va:0});}}for(let i=0;i<30;i++){const t=i/30;const x=(t-0.5)*size*0.4,y=Math.sin(t*Math.PI)*size*0.15;pts.push({a:Math.atan2(y,x)+rot,r:Math.sqrt(x*x+y*y),va:0});}return pts;}
+function rareShape_canoe(size,rot){const pts=[];const n=80;for(let i=0;i<n;i++){const t=i/n*2-1;const x=t*size,y=(1-t*t)*size*0.25*(i<n/2?1:-1);pts.push({a:Math.atan2(y,x)+rot,r:Math.sqrt(x*x+y*y),va:0});}return pts;}
+function rareShape_fuji(size,rot){const pts=[];const outline=[[-1.0,0.5],[-0.7,0.1],[-0.55,-0.05],[-0.3,-0.4],[-0.15,-0.6],[0,-0.75],[0.15,-0.6],[0.3,-0.4],[0.55,-0.05],[0.7,0.1],[1.0,0.5]];for(let i=0;i<outline.length-1;i++){const [x1,y1]=outline[i],[x2,y2]=outline[i+1];for(let j=0;j<20;j++){const t=j/20;const x=(x1+(x2-x1)*t)*size,y=(y1+(y2-y1)*t)*size;pts.push({a:Math.atan2(y,x)+rot,r:Math.sqrt(x*x+y*y),va:0});}}return pts;}
+function rareShape_astronaut(size,rot){const pts=[];const n=50;for(let i=0;i<n;i++){const a=i/n*TAU;pts.push({a:a+rot,r:size*0.42,va:0});}for(let i=0;i<30;i++){const a=i/30*Math.PI-Math.PI/2;const x=size*0.22*Math.cos(a),y=size*0.22*Math.sin(a)-size*0.05;pts.push({a:Math.atan2(y,x)+rot,r:Math.sqrt(x*x+y*y),va:0});}for(let i=0;i<40;i++){const t=i/40;const x=Math.sin(t*Math.PI)*size*0.35,y=size*0.42+t*size*0.55;pts.push({a:Math.atan2(y,x)+rot,r:Math.sqrt(x*x+y*y),va:0});pts.push({a:Math.atan2(y,-x)+rot,r:Math.sqrt(x*x+y*y),va:0});}return pts;}
+function rareShape_monolith(size,rot){const pts=[];const w=size*0.3,h=size*0.9;const corners=[[-w,-h],[w,-h],[w,h],[-w,h],[-w,-h]];for(let i=0;i<corners.length-1;i++){const [x1,y1]=corners[i],[x2,y2]=corners[i+1];for(let j=0;j<30;j++){const t=j/30;const x=x1+(x2-x1)*t,y=y1+(y2-y1)*t;pts.push({a:Math.atan2(y,x)+rot,r:Math.sqrt(x*x+y*y),va:0});}}for(let i=1;i<4;i++){const y=-h+(i/4)*h*2;for(let j=0;j<20;j++){const x=-w+(j/20)*w*2;pts.push({a:Math.atan2(y,x)+rot,r:Math.sqrt(x*x+y*y),va:0});}}return pts;}
+function rareShape_lighthouse(size,rot){const pts=[];for(let i=0;i<60;i++){const t=i/60;const hw=size*(0.15-t*0.05),y=size*0.9-t*size*1.6;pts.push({a:Math.atan2(y,hw)+rot,r:Math.sqrt(hw*hw+y*y),va:0});pts.push({a:Math.atan2(y,-hw)+rot,r:Math.sqrt(hw*hw+y*y),va:0});}const ln=30;for(let i=0;i<ln;i++){const a=i/ln*TAU;const lx=size*0.18*Math.cos(a),ly=size*0.18*Math.sin(a)-size*0.7;pts.push({a:Math.atan2(ly,lx)+rot,r:Math.sqrt(lx*lx+ly*ly),va:0});}return pts;}
+
+// ── Firework launch & draw ──────────────────────────────────────────────────
+function launchFirework(x,y,big=false,size=1){
+  fireworks.push({x,y,launchY:canvas.height+20,targetY:y,launching:true,launchProgress:0,launchSpeed:rnd(0.04,0.07),exploded:false,big,size,trail:[],pattern:null,done:false});
+  shotCount++;
+  updateCounter();
+}
+
+function updateCounter(){
+  const el=document.getElementById('counter');
+  const msgs={
+    ja:{1:'最初の一発',10:'夜空に模様が現れる',50:'星座のようになってきた',100:'巨大な線画になっていく',300:'空全体がアート作品になった'},
+    en:{1:'first shot',10:'patterns emerging',50:'like a constellation',100:'becoming a vast line drawing',300:'the whole sky is a work of art'}
+  };
+  const m = msgs[currentLang][shotCount];
+  if(m){
+    el.textContent=m;
+    el.style.color='rgba(255,255,255,0.55)';
+    setTimeout(()=>{el.textContent=`${shotCount} shots`;el.style.color='rgba(255,255,255,0.15)';},3000);
+  } else {
+    el.textContent=`${shotCount} shots`;
+  }
+}
+
+function drawFirework(fw,now){
+  if(fw.launching){
+    const curY=fw.launchY+(fw.targetY-fw.launchY)*fw.launchProgress;
+    fw.trail.push({x:fw.x,y:curY});
+    ctx.save();
+    for(let i=fw.trail.length-1;i>=0;i--){
+      const alpha=(1-i/fw.trail.length)*0.5*(1-fw.launchProgress);
+      ctx.globalAlpha=alpha;ctx.fillStyle='#fff';ctx.fillRect(fw.x-0.5,fw.trail[i].y,1,1);
+    }
+    ctx.restore();
+    ctx.save();ctx.globalAlpha=0.7;ctx.shadowBlur=8;ctx.shadowColor='#fff';ctx.fillStyle='#fff';ctx.fillRect(fw.x-1,curY-1,2,2);ctx.restore();
+    fw.launchProgress+=fw.launchSpeed;
+    if(fw.launchProgress>=1){fw.launching=false;fw.exploded=true;fw.pattern=generateFirework(fw.x,fw.targetY,fw.size,fw.big);if(fw.pattern.isRare)showRareLabel(fw.pattern.pattern);}
+    return;
+  }
+  if(!fw.pattern)return;
+  const{points,age,lifespan,isRare}=fw.pattern;
+  const progress=age/lifespan;
+  const eased=Math.sin(progress*Math.PI*0.5);
+  const baseAlpha=Math.max(0,1-progress*1.4);
+  ctx.save();
+  ctx.shadowBlur=(isRare?12:rnd(4,8))*(1-progress*0.5);
+  ctx.shadowColor='#fff';
+  ctx.strokeStyle=`rgba(255,255,255,${baseAlpha})`;
+  ctx.lineWidth=isRare?1.2:0.8;
+  ctx.globalAlpha=baseAlpha;
+  const sorted=[...points].sort((a,b)=>a.a-b.a);
+  ctx.beginPath();
+  let prevA=null;
+  for(const pt of sorted){
+    const r=pt.r*eased+fw.pattern.wobble*Math.sin(now*0.003+pt.a*3)*pt.r*0.1;
+    const px=fw.x+r*Math.cos(pt.a);
+    const py=fw.pattern.y!==undefined?fw.pattern.y+r*Math.sin(pt.a):fw.targetY+r*Math.sin(pt.a);
+    if(prevA===null||(Math.abs(pt.a-prevA)>0.3)){ctx.moveTo(px,py);}else{ctx.lineTo(px,py);}
+    prevA=pt.a;
+  }
+  ctx.stroke();ctx.restore();
+  if(progress>0.85&&!fw.pattern.stamped){fw.pattern.stamped=true;stampToGhost(fw,eased);}
+  fw.pattern.age++;
+  if(fw.pattern.age>fw.pattern.lifespan)fw.done=true;
+}
+
+function stampToGhost(fw,eased){
+  const{points,isRare}=fw.pattern;
+  ghostCtx.save();
+  ghostCtx.strokeStyle=`rgba(255,255,255,${isRare?0.06:0.025})`;
+  ghostCtx.lineWidth=isRare?0.8:0.5;
+  ghostCtx.shadowBlur=isRare?4:2;ghostCtx.shadowColor='#fff';
+  const sorted=[...points].sort((a,b)=>a.a-b.a);
+  ghostCtx.beginPath();let prevA=null;
+  for(const pt of sorted){
+    const r=pt.r*eased;
+    const px=fw.x+r*Math.cos(pt.a);
+    const py=fw.targetY+r*Math.sin(pt.a);
+    if(prevA!==null&&Math.abs(pt.a-prevA)>0.3){ghostCtx.moveTo(px,py);}else{ghostCtx.lineTo(px,py);}
+    prevA=pt.a;
+  }
+  ghostCtx.stroke();ghostCtx.restore();
+}
+
+function showRareLabel(pattern){
+  const names={
+    ja:{whale:'✦  鯨  ✦',moon_rare:'✦  月  ✦',bird:'✦  鳥  ✦',canoe:'✦  カヌー  ✦',fuji:'✦  富士山  ✦',astronaut:'✦  宇宙飛行士  ✦',monolith:'✦  モノリス  ✦',lighthouse:'✦  灯台  ✦'},
+    en:{whale:'✦  whale  ✦',moon_rare:'✦  moon  ✦',bird:'✦  bird  ✦',canoe:'✦  canoe  ✦',fuji:'✦  mt. fuji  ✦',astronaut:'✦  astronaut  ✦',monolith:'✦  monolith  ✦',lighthouse:'✦  lighthouse  ✦'}
+  };
+  const el=document.getElementById('rare-label');
+  el.textContent=(names[currentLang][pattern])||pattern;
+  el.style.color='rgba(255,255,255,0.65)';
+  setTimeout(()=>{el.style.color='rgba(255,255,255,0)';},2500);
+}
+
+// ── Input ────────────────────────────────────────────────────────────────────
+let longPressTimer=null,swipeStart=null,swipeFireInterval=null,twoFingerDetected=false;
+
+canvas.addEventListener('touchstart',e=>{
+  e.preventDefault();if(!gameStarted||photoMode)return;
+  if(e.touches.length===2){
+    twoFingerDetected=true;
+    const x=(e.touches[0].clientX+e.touches[1].clientX)/2;
+    const y=(e.touches[0].clientY+e.touches[1].clientY)/2;
+    launchFirework(x,y,false,1.3);
+    setTimeout(()=>launchFirework(x+rnd(-30,30),y+rnd(-30,30),false,1.3),200);
+    return;
+  }
+  twoFingerDetected=false;
+  const t=e.touches[0];swipeStart={x:t.clientX,y:t.clientY};
+  longPressTimer=setTimeout(()=>{longPressTimer=null;launchFirework(t.clientX,t.clientY,true,1.5);if(navigator.vibrate)navigator.vibrate(30);},500);
+},{passive:false});
+
+canvas.addEventListener('touchmove',e=>{
+  e.preventDefault();if(!gameStarted||photoMode||twoFingerDetected||!swipeStart)return;
+  if(longPressTimer){clearTimeout(longPressTimer);longPressTimer=null;}
+  const t=e.touches[0];
+  const dx=t.clientX-swipeStart.x,dy=t.clientY-swipeStart.y;
+  if(Math.sqrt(dx*dx+dy*dy)>15&&!swipeFireInterval){
+    swipeFireInterval=setInterval(()=>{
+      const cx=e.touches[0].clientX+rnd(-20,20),cy=e.touches[0].clientY+rnd(-20,20);
+      launchFirework(cx,cy,false,0.7);
+    },180);
+  }
+},{passive:false});
+
+canvas.addEventListener('touchend',e=>{
+  e.preventDefault();
+  if(swipeFireInterval){clearInterval(swipeFireInterval);swipeFireInterval=null;}
+  if(twoFingerDetected){twoFingerDetected=false;return;}
+  if(longPressTimer){clearTimeout(longPressTimer);longPressTimer=null;const t=e.changedTouches[0];launchFirework(t.clientX,t.clientY);}
+  swipeStart=null;
+},{passive:false});
+
+canvas.addEventListener('click',e=>{if(!gameStarted||photoMode)return;launchFirework(e.clientX,e.clientY);});
+canvas.addEventListener('contextmenu',e=>{e.preventDefault();if(!gameStarted||photoMode)return;launchFirework(e.clientX,e.clientY,true,1.5);});
+
+// ── Photo mode ───────────────────────────────────────────────────────────────
+document.getElementById('photo-btn').addEventListener('click',()=>{
+  photoMode=true;
+  document.getElementById('ui').style.display='none';
+  document.getElementById('photo-ui').classList.add('active');
+});
+document.getElementById('close-btn').addEventListener('click',()=>{
+  photoMode=false;
+  document.getElementById('ui').style.display='block';
+  document.getElementById('photo-ui').classList.remove('active');
+});
+document.getElementById('save-btn').addEventListener('click',()=>{
+  const sc=document.createElement('canvas');sc.width=canvas.width;sc.height=canvas.height;
+  const scc=sc.getContext('2d');
+  scc.drawImage(bgCanvas,0,0);scc.drawImage(ghostCanvas,0,0);scc.drawImage(canvas,0,0);
+  const link=document.createElement('a');link.download=`WIREWORKS_${Date.now()}.png`;link.href=sc.toDataURL('image/png');link.click();
+});
+
+// ── Main game loop ───────────────────────────────────────────────────────────
+function gameLoop(now){
+  requestAnimationFrame(gameLoop);
+  if(!gameStarted)return;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawBg(now);
+  ctx.drawImage(ghostCanvas,0,0);
+  for(let i=fireworks.length-1;i>=0;i--){
+    if(fireworks[i].done){fireworks.splice(i,1);continue;}
+    drawFirework(fireworks[i],now);
+  }
+}
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
